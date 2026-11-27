@@ -4,143 +4,367 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Who is hiring? Hacker News jobs report</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        // Palette lifted from a blue impasto painting: deep ink/prussian
+        // shadows, cobalt mid-tones, pale mist highlights, an ivory "lit"
+        // patch, and tiny ochre/ember flecks used sparingly as accents.
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        ink: '#0d1b2a',
+                        prussian: '#163452',
+                        cobalt: '#2b5b84',
+                        steel: '#5f7f9b',
+                        mist: '#c5d4df',
+                        ivory: '#f1ece2',
+                        paper: '#faf8f3',
+                        ochre: '#c4935f',
+                        ember: '#c0643a',
+                    },
+                    fontFamily: {
+                        display: ['Fraunces', 'Georgia', 'serif'],
+                        sans: ['"Instrument Sans"', 'system-ui', 'sans-serif'],
+                        mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
+                    },
+                },
+            },
+        };
+    </script>
     <style>
-        /* Minimal custom bits for sort indicators and remote badges */
-        th.sortable::after { content: " ↕"; opacity: 0.5; font-size: 0.8em; }
-        th.sort-asc::after { content: " ↑"; opacity: 1; }
-        th.sort-desc::after { content: " ↓"; opacity: 1; }
-        .remote-yes { color: #16a34a; font-weight: 600; }
-        .remote-no { color: #6b7280; }
-        .btn-hn { background: #ff6600; }
-        .btn-hn:hover { background: #e65a00; }
-        .data-row { cursor: pointer; }
-        .cell-text { cursor: text; }
-        a.cell-text { cursor: pointer; }
-        .detail-content { max-height: 0; opacity: 0; overflow: hidden; transition: max-height 0.3s ease, opacity 0.25s ease; }
-        .detail-accent::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: #4f46e5; }
-        .detail-box { padding: 16px; }
-        .full-content a { color: #2563eb; text-decoration: underline; word-break: break-word; }
+        :root {
+            --ink: #0d1b2a;
+            --prussian: #163452;
+            --cobalt: #2b5b84;
+            --steel: #5f7f9b;
+            --mist: #c5d4df;
+            --ivory: #f1ece2;
+            --paper: #faf8f3;
+            --ochre: #c4935f;
+            --ember: #c0643a;
+        }
+
+        /* Painterly backdrop: a pale "lit" glow top-right (the white patch in
+           the reference), dark pooling bottom-left, and faint diagonal
+           streaks standing in for palette-knife strokes. */
+        body {
+            background-color: var(--ink);
+            background-image:
+                radial-gradient(ellipse 55% 40% at 82% 6%, rgba(197, 212, 223, 0.30), transparent 65%),
+                radial-gradient(ellipse 60% 55% at 8% 100%, rgba(5, 12, 20, 0.85), transparent 70%),
+                repeating-linear-gradient(118deg, rgba(255, 255, 255, 0.018) 0 2px, transparent 2px 11px),
+                linear-gradient(155deg, #23476b 0%, #163452 40%, #0d1b2a 100%);
+            background-attachment: fixed;
+        }
+        /* Film grain over everything so flat fills read as canvas texture. */
+        body::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 0;
+            opacity: 0.14;
+            mix-blend-mode: overlay;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+        }
+
+        /* Staggered entrance: header first, then the paper card. */
+        @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+        .rise { animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+        .rise-2 { animation-delay: 0.12s; }
+        @media (prefers-reduced-motion: reduce) { .rise { animation: none; } }
+
+        /* Sort indicators in ochre so they read as accents, not chrome. */
+        th.sortable::after { content: " ↕"; opacity: 0.35; font-size: 0.85em; }
+        th.sort-asc::after { content: " ↑"; opacity: 1; color: var(--ochre); }
+        th.sort-desc::after { content: " ↓"; opacity: 1; color: var(--ochre); }
+        th.sortable:hover { color: #fff; }
+
+        /* Form controls share one look; defined here to keep markup legible. */
+        .field {
+            width: 100%;
+            border-radius: 8px;
+            border: 1px solid rgba(95, 127, 155, 0.35);
+            background: var(--paper);
+            color: var(--ink);
+            padding: 0.5rem 0.75rem;
+            font-size: 0.875rem;
+            transition: border-color 0.15s, box-shadow 0.15s;
+        }
+        .field::placeholder { color: rgba(95, 127, 155, 0.7); }
+        .field:focus { outline: none; border-color: var(--cobalt); box-shadow: 0 0 0 3px rgba(43, 91, 132, 0.18); }
+        .field-label {
+            font-size: 0.68rem;
+            font-weight: 600;
+            letter-spacing: 0.09em;
+            text-transform: uppercase;
+            color: var(--steel);
+            margin-bottom: 0.3rem;
+        }
+        .chip-btn {
+            padding: 0.4rem 0.7rem;
+            font-size: 0.75rem;
+            font-weight: 500;
+            color: var(--prussian);
+            background: transparent;
+            transition: background 0.15s, color 0.15s;
+        }
+        .chip-btn:hover { background: rgba(197, 212, 223, 0.45); }
+        .chip-btn.is-active { background: var(--prussian); color: var(--ivory); }
+
+        .remote-yes {
+            display: inline-flex; align-items: center; gap: 0.35rem;
+            color: var(--cobalt); font-weight: 600;
+        }
+        .remote-yes::before {
+            content: ""; width: 6px; height: 6px; border-radius: 999px;
+            background: var(--cobalt); box-shadow: 0 0 0 3px rgba(43, 91, 132, 0.15);
+        }
+        .remote-no { color: rgba(95, 127, 155, 0.8); }
+
+        .data-row { cursor: pointer; transition: background-color 0.12s; }
+        .data-row:hover { background-color: rgba(197, 212, 223, 0.28); }
+        .data-row[data-expanded="true"] { background-color: rgba(197, 212, 223, 0.38); }
+        .data-row[data-expanded="true"] td:first-child { box-shadow: inset 3px 0 0 var(--ochre); }
+
+        .company-link { color: var(--prussian); text-decoration: none; background-image: linear-gradient(var(--ochre), var(--ochre)); background-size: 0 1.5px; background-position: 0 100%; background-repeat: no-repeat; transition: background-size 0.2s; }
+        .company-link:hover { background-size: 100% 1.5px; }
+
+        .detail-accent::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: linear-gradient(var(--ochre), var(--cobalt)); }
+        .detail-box { padding: 18px 24px 22px; }
+        .full-content a { color: var(--cobalt); text-decoration: underline; text-decoration-color: rgba(196, 147, 95, 0.7); text-underline-offset: 2px; word-break: break-word; }
+        .full-content a:hover { color: var(--prussian); }
+        .full-content code, .full-content pre { background: rgba(197, 212, 223, 0.5); border-radius: 4px; padding: 1px 4px; font-family: "JetBrains Mono", monospace; font-size: 0.82em; }
+
+        /* Thin, tinted scrollbars for the table viewport. */
+        .table-scroll { scrollbar-width: thin; scrollbar-color: rgba(43, 91, 132, 0.45) transparent; }
     </style>
 </head>
-<body class="bg-gradient-to-br from-indigo-500 to-purple-600 min-h-screen p-5">
-    <div class="w-full bg-white shadow-2xl rounded-xl overflow-hidden">
-        <div class="bg-gradient-to-br from-indigo-500 to-purple-600 text-white px-8 py-6 text-center">
-            <h1 class="text-3xl font-bold mb-2">🔍 Who is hiring? Hacker News jobs report</h1>
-            <p class="text-white/90">Found {{ total_matches }} matches from Hacker News "Who is hiring?" threads</p>
-        </div>
-        
-        <div class="bg-slate-50 px-6 py-5 border-b border-slate-200">
-            <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-7 items-end">
-                <div class="flex flex-col">
-                    <label for="search" class="text-sm font-semibold text-slate-700 mb-1">Search (Company, Role, Location...)</label>
-                    <input type="text" id="search" placeholder="Type to search..." oninput="filterTable()" class="w-full rounded-md border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+<body class="min-h-screen font-sans text-ink antialiased px-4 py-6 md:px-8 md:py-10">
+    <div class="relative z-[1] mx-auto w-full">
+        <header class="rise mb-6 md:mb-8 flex flex-wrap items-end justify-between gap-4 px-1">
+            <div>
+                <p class="font-mono text-[0.7rem] uppercase tracking-[0.22em] text-mist/70 mb-2">Hacker News &middot; Who is hiring?</p>
+                <h1 class="font-display text-4xl md:text-5xl font-normal leading-[1.05] text-ivory">
+                    Jobs, <em class="italic text-mist">sifted.</em>
+                </h1>
+            </div>
+            <dl class="flex gap-6 md:gap-8 font-mono text-xs text-mist/80">
+                <div>
+                    <dt class="uppercase tracking-[0.18em] text-[0.62rem] text-mist/50 mb-1">Roles</dt>
+                    <dd class="font-display text-2xl text-ivory not-italic">{{ total_matches }}</dd>
                 </div>
-                <div class="flex flex-col">
-                    <label for="remote-filter" class="text-sm font-semibold text-slate-700 mb-1">Remote</label>
-                    <select id="remote-filter" onchange="filterTable()" class="w-full rounded-md border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                        <option value="">All</option>
-                        <option value="Yes">Yes</option>
-                        <option value="No">No</option>
-                    </select>
+                <div>
+                    <dt class="uppercase tracking-[0.18em] text-[0.62rem] text-mist/50 mb-1">Range</dt>
+                    <dd class="text-sm text-ivory/90 pt-1.5">{{ date_range_label }}</dd>
                 </div>
-                <div class="flex flex-col">
-                    <label for="location-filter" class="text-sm font-semibold text-slate-700 mb-1">Location</label>
-                    <input type="text" id="location-filter" placeholder="e.g., San Francisco" oninput="filterTable()" class="w-full rounded-md border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <div>
+                    <dt class="uppercase tracking-[0.18em] text-[0.62rem] text-mist/50 mb-1">Generated</dt>
+                    <dd class="text-sm text-ivory/90 pt-1.5">{{ generated_at }}</dd>
                 </div>
-                <div class="flex flex-col">
-                    <label for="company-filter" class="text-sm font-semibold text-slate-700 mb-1">Company</label>
-                    <input type="text" id="company-filter" placeholder="Company name..." oninput="filterTable()" class="w-full rounded-md border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </dl>
+        </header>
+
+        <div class="rise rise-2 w-full bg-paper rounded-2xl overflow-hidden shadow-[0_30px_80px_-20px_rgba(0,0,0,0.6)] ring-1 ring-white/10">
+            <div class="bg-ivory/70 px-5 md:px-6 py-5 border-b border-steel/20 space-y-4">
+                <div class="grid gap-3 md:grid-cols-2 lg:grid-cols-6 items-end">
+                    <div class="flex flex-col lg:col-span-2">
+                        <label for="search" class="field-label">Search (company, role, stack, full post)</label>
+                        <input type="text" id="search" placeholder="e.g., staff, rust, postgres, fintech..." oninput="scheduleFilter()" class="field">
+                    </div>
+                    <div class="flex flex-col">
+                        <label for="location-filter" class="field-label">Location (use || for OR)</label>
+                        <input type="text" id="location-filter" placeholder="e.g., SF || NYC" oninput="scheduleFilter()" class="field">
+                    </div>
+                    <div class="flex flex-col">
+                        <label for="remote-filter" class="field-label">Remote</label>
+                        <select id="remote-filter" onchange="filterTable()" class="field">
+                            <option value="">All</option>
+                            <option value="Yes">Yes</option>
+                            <option value="No">No</option>
+                        </select>
+                    </div>
+                    <div class="flex flex-col">
+                        <label for="stage-filter" class="field-label">Stage</label>
+                        <select id="stage-filter" onchange="filterTable()" class="field">
+                            <option value="">All</option>
+                            {% for stage in stages %}
+                            <option value="{{ stage }}">{{ stage }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="flex flex-col">
+                        <label for="type-filter" class="field-label">Type</label>
+                        <select id="type-filter" onchange="filterTable()" class="field">
+                            <option value="">All</option>
+                            {% for emp_type in employment_types %}
+                            <option value="{{ emp_type }}">{{ emp_type }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
                 </div>
-                <div class="flex flex-col">
-                    <label for="date-from" class="text-sm font-semibold text-slate-700 mb-1">Date from</label>
-                    <input type="date" id="date-from" oninput="filterTable()" class="w-full rounded-md border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                </div>
-                <div class="flex flex-col">
-                    <label for="date-to" class="text-sm font-semibold text-slate-700 mb-1">Date to</label>
-                    <input type="date" id="date-to" oninput="filterTable()" class="w-full rounded-md border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                </div>
-                <div class="flex items-center justify-end gap-3">
-                    <button type="button" class="inline-flex items-center justify-center px-4 py-2 rounded-md border border-slate-300 bg-white text-slate-700 font-semibold shadow-sm hover:bg-slate-100" onclick="clearFilters()">Clear filters</button>
-                    <span id="visible-summary" class="hidden sm:inline-flex items-center rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-500 tracking-wide"></span>
+
+                <div class="flex flex-wrap items-end justify-between gap-3">
+                    <div class="flex flex-wrap items-end gap-3">
+                        <div class="flex flex-col">
+                            <label for="company-filter" class="field-label">Company</label>
+                            <input type="text" id="company-filter" placeholder="Company name..." oninput="scheduleFilter()" class="field !w-44 !py-1.5">
+                        </div>
+                        <div class="flex flex-col">
+                            <label for="date-from" class="field-label">Date from</label>
+                            <input type="date" id="date-from" oninput="filterTable()" class="field !py-1.5">
+                        </div>
+                        <div class="flex flex-col">
+                            <label for="date-to" class="field-label">Date to</label>
+                            <input type="date" id="date-to" oninput="filterTable()" class="field !py-1.5">
+                        </div>
+                        <div class="inline-flex rounded-lg border border-steel/35 bg-paper overflow-hidden divide-x divide-steel/25">
+                            <button type="button" onclick="applyQuickDate(30)" data-quick-days="30" class="chip-btn">Last 30d</button>
+                            <button type="button" onclick="applyQuickDate(92)" data-quick-days="92" class="chip-btn">Last 3m</button>
+                            <button type="button" onclick="applyQuickDate(null)" data-quick-days="all" class="chip-btn">All dates</button>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span id="visible-summary" class="inline-flex items-center rounded-full bg-prussian px-3 py-1 font-mono text-[0.7rem] text-ivory/90"></span>
+                        <button type="button" class="inline-flex items-center justify-center px-3.5 py-1.5 rounded-lg text-sm font-semibold text-cobalt hover:text-prussian hover:bg-mist/40 transition-colors" onclick="clearFilters()">Clear filters</button>
+                    </div>
                 </div>
             </div>
-        </div>
-        
-        <div class="overflow-x-auto max-h-[70vh]">
-            <table id="matches-table" class="w-full text-sm table-fixed min-w-[1100px] border-collapse">
-                <thead class="bg-indigo-600 text-white sticky top-0 z-10">
-                    <tr>
-                        <th class="sortable whitespace-nowrap px-4 py-3 text-left font-semibold cursor-pointer" onclick="sortTable(0)">Company</th>
-                        <th class="sortable whitespace-nowrap px-4 py-3 text-left font-semibold cursor-pointer" onclick="sortTable(1)">Stage</th>
-                        <th class="sortable whitespace-nowrap px-4 py-3 text-left font-semibold cursor-pointer" onclick="sortTable(2)">Role</th>
-                        <th class="sortable whitespace-nowrap px-4 py-3 text-left font-semibold cursor-pointer" onclick="sortTable(3)">Location</th>
-                        <th class="sortable whitespace-nowrap px-4 py-3 text-left font-semibold cursor-pointer" onclick="sortTable(4)">Remote</th>
-                        <th class="sortable whitespace-nowrap px-4 py-3 text-left font-semibold cursor-pointer" onclick="sortTable(5)">Type</th>
-                        <th class="sortable whitespace-nowrap px-4 py-3 text-left font-semibold cursor-pointer" onclick="sortTable(6)">Compensation</th>
-                        <th class="sortable whitespace-nowrap px-4 py-3 text-left font-semibold cursor-pointer" onclick="sortTable(7)">Equity</th>
-                        <th class="sortable whitespace-nowrap px-4 py-3 text-left font-semibold cursor-pointer" onclick="sortTable(8)">Date</th>
-                        <th class="whitespace-nowrap px-4 py-3 text-left font-semibold">Actions</th>
-                    </tr>
-                </thead>
-                <tbody id="table-body" class="divide-y divide-slate-200">
-                    {% for row in rows %}
-                    <tr id="{{ row.row_id }}" class="data-row" data-expanded="false">
-                        <td class="px-4 py-3 font-semibold text-slate-900">
-                            {% if row.company_url %}
-                            <a href="{{ row.company_url | e }}" target="_blank" class="cell-text text-indigo-600 hover:underline">{{ row.company | e }}</a>
-                            {% else %}
-                            <span class="cell-text">{{ row.company | e }}</span>
-                            {% endif %}
-                        </td>
-                        <td class="px-4 py-3 text-slate-600"><span class="cell-text">{{ row.company_stage | e }}</span></td>
-                        <td class="px-4 py-3 text-slate-800"><span class="cell-text">{{ row.role | e }}</span></td>
-                        <td class="px-4 py-3 text-slate-600"><span class="cell-text">{{ row.location | e }}</span></td>
-                        <td class="px-4 py-3 text-center"><span class="cell-text {{ row.remote_class | e }}">{{ row.remote | e }}</span></td>
-                        <td class="px-4 py-3 text-slate-700"><span class="cell-text">{{ row.employment | e }}</span></td>
-                        <td class="px-4 py-3 text-emerald-600 font-medium"><span class="cell-text">{{ row.cash_comp | e }}</span></td>
-                        <td class="px-4 py-3 text-slate-700"><span class="cell-text">{{ row.equity | e }}</span></td>
-                        <td class="px-4 py-3 text-slate-600 whitespace-nowrap"><span class="cell-text">{{ row.date | e }}</span></td>
-                        <td class="px-4 py-3">
-                            <div class="flex gap-2">
-                                {% if row.apply_url %}
-                                <a href="{{ row.apply_url | e }}" target="_blank" class="link-btn inline-flex items-center px-3 py-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Apply</a>
+
+            <div class="table-scroll overflow-x-auto max-h-[74vh]">
+                <table id="matches-table" class="w-full text-sm min-w-[1250px] border-collapse">
+                    <thead class="bg-prussian text-mist sticky top-0 z-10 text-[0.68rem] uppercase tracking-[0.1em]">
+                        <tr>
+                            <th class="sortable whitespace-nowrap px-3.5 py-3.5 text-left font-semibold cursor-pointer w-[12%]" onclick="sortTable(0)">Company</th>
+                            <th class="sortable whitespace-nowrap px-2.5 py-3.5 text-left font-semibold cursor-pointer w-[8%]" onclick="sortTable(1)">Stage</th>
+                            <th class="sortable whitespace-nowrap px-3.5 py-3.5 text-left font-semibold cursor-pointer w-[18%]" onclick="sortTable(2)">Role</th>
+                            <th class="sortable whitespace-nowrap px-2.5 py-3.5 text-left font-semibold cursor-pointer w-[13%]" onclick="sortTable(3)">Location</th>
+                            <th class="sortable whitespace-nowrap px-2.5 py-3.5 text-left font-semibold cursor-pointer w-[7.5rem]" onclick="sortTable(4)">Remote</th>
+                            <th class="sortable whitespace-nowrap px-2.5 py-3.5 text-left font-semibold cursor-pointer w-[8%]" onclick="sortTable(5)">Type</th>
+                            <th class="sortable whitespace-nowrap px-2.5 py-3.5 text-left font-semibold cursor-pointer w-[9%]" onclick="sortTable(6)">Compensation</th>
+                            <th class="sortable whitespace-nowrap px-2.5 py-3.5 text-left font-semibold cursor-pointer w-[6%]" onclick="sortTable(7)">Equity</th>
+                            <th class="sortable sort-desc whitespace-nowrap px-2.5 py-3.5 text-left font-semibold cursor-pointer w-[7%]" onclick="sortTable(8)" title="When the comment was posted on HN">Posted</th>
+                            <th class="sortable whitespace-nowrap px-2.5 py-3.5 text-left font-semibold cursor-pointer w-[7%]" onclick="sortTable(9)" title="When this tracker first picked the role up">Added</th>
+                            <th class="whitespace-nowrap px-2.5 py-3.5 text-left font-semibold w-[4%]">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="table-body" class="divide-y divide-steel/15">
+                        {# Rows past the first batch start display:none so the initial layout is cheap. #}
+                        {% set render_batch = 100 %}
+                        {% for row in rows %}
+                        <tr id="{{ row.row_id }}" class="data-row" data-expanded="false"{% if loop.index0 >= render_batch %} style="display: none;"{% endif %}>
+                            <td class="px-3.5 py-3 font-semibold text-ink">
+                                {% if row.company_url %}
+                                <a href="{{ row.company_url }}" target="_blank" rel="noopener noreferrer" class="company-link">{{ row.company }}</a>
+                                {% else %}
+                                <span>{{ row.company }}</span>
                                 {% endif %}
-                                <a href="{{ row.post_url | e }}" target="_blank" class="link-btn inline-flex items-center px-3 py-2 rounded-md btn-hn text-white text-xs font-semibold">HN</a>
-                            </div>
-                        </td>
-                    </tr>
-                    <tr id="{{ row.row_id }}-detail" class="detail-row bg-slate-50" style="display: none;">
-                        <td colspan="10" class="relative p-0 detail-accent">
-                            <div class="detail-content">
-                                <div class="detail-box">
-                                    <h4 class="text-indigo-600 font-semibold mb-2">Full Content:</h4>
-                                    <div class="full-content leading-6 text-slate-900 whitespace-pre-wrap break-words">{{ row.full_content_html | safe }}</div>
+                            </td>
+                            <td class="px-2.5 py-3 text-steel text-[0.8rem]">{{ row.company_stage }}</td>
+                            <td class="px-3.5 py-3 text-ink font-medium">{{ row.role }}</td>
+                            <td class="px-2.5 py-3 text-steel">{{ row.location }}</td>
+                            <td class="px-2.5 py-3 min-w-[6rem] max-w-[7.5rem]" data-remote="{{ row.remote }}">
+                                <span class="{{ row.remote_class }}">{{ row.remote }}</span>
+                                {% if row.remote_regions %}
+                                <div class="text-xs text-steel/80 mt-0.5 [overflow-wrap:anywhere]">{{ row.remote_regions }}</div>
+                                {% endif %}
+                            </td>
+                            <td class="px-2.5 py-3 text-prussian/80">{{ row.employment }}</td>
+                            <td class="px-2.5 py-3 font-mono text-[0.8rem] text-cobalt font-medium min-w-[9rem]" data-sort="{{ row.salary_sort }}">{{ row.cash_comp }}</td>
+                            <td class="px-2.5 py-3 font-mono text-[0.8rem] text-prussian/70 min-w-[6rem]">{{ row.equity }}</td>
+                            <td class="px-2.5 py-3 font-mono text-[0.75rem] text-steel whitespace-nowrap" data-sort="{{ row.date }}">{{ row.date }}</td>
+                            <td class="px-2.5 py-3 font-mono text-[0.75rem] text-steel whitespace-nowrap" data-sort="{{ row.added_sort }}">{{ row.added }}</td>
+                            <td class="px-2.5 py-3">
+                                <div class="flex gap-1.5">
+                                    {% if row.apply_url %}
+                                    <a href="{{ row.apply_url }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center px-2.5 py-1.5 rounded-md bg-prussian hover:bg-cobalt text-ivory text-xs font-semibold transition-colors">Apply</a>
+                                    {% endif %}
+                                    <a href="{{ row.hn_url }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center px-2.5 py-1.5 rounded-md border border-ember/50 text-ember hover:bg-ember hover:text-ivory text-xs font-semibold transition-colors">HN</a>
                                 </div>
-                            </div>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-            <div id="no-results" class="no-results text-center py-12 text-slate-500 text-lg" style="display: none;">
-                No matches found. Try adjusting your filters.
+                            </td>
+                        </tr>
+                        <tr id="{{ row.row_id }}-detail" class="detail-row bg-ivory/60" style="display: none;">
+                            <td colspan="11" class="relative p-0 detail-accent">
+                                <div class="detail-box">
+                                    <div class="flex items-center justify-between mb-3">
+                                        <h4 class="font-display italic text-cobalt text-base">Full HN post{% if row.commenter %} <span class="not-italic font-mono text-xs text-steel">by {{ row.commenter }}</span>{% endif %}</h4>
+                                        <a href="{{ row.hn_url }}" target="_blank" rel="noopener noreferrer" class="text-xs font-medium text-cobalt hover:text-prussian">Open comment on HN ↗</a>
+                                    </div>
+                                    <div class="full-content leading-6 text-ink/90 whitespace-pre-wrap break-words text-sm max-w-4xl">{{ row.full_content_html | safe }}</div>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                <div id="no-results" class="text-center py-16 font-display italic text-steel text-xl" style="display: none;">
+                    Nothing here. Try loosening your filters.
+                </div>
+                <div id="load-more" class="text-center py-6 font-mono text-[0.72rem] text-steel" style="display: none;"></div>
             </div>
         </div>
     </div>
-    
+
     <script>
-        let allRows = [];
+        // Column positions in the table; keep in sync with <thead>.
+        const COL = { company: 0, stage: 1, role: 2, location: 3, remote: 4, type: 5, comp: 6, equity: 7, posted: 8, added: 9 };
+        // Columns whose first click sorts newest/highest first.
+        const DESC_FIRST_COLS = [COL.comp, COL.posted, COL.added];
+        let rowIndex = [];
         let totalCount = 0;
-        let currentSort = { column: -1, direction: 'asc' };
-        const storageKey = 'hn-report-filters';
-        
-        // Initialize
+        let currentSort = { column: COL.posted, direction: 'desc' };
+        let filterTimer = null;
+
+        // Incremental rendering: of the rows matching the filters, only the
+        // first `renderLimit` (in current sort order) are displayed; the rest
+        // stay display:none, which costs nothing for layout, paint or scroll.
+        // When the #load-more sentinel scrolls near view, another batch is shown.
+        //
+        //   rowIndex (all 3k rows, in sort order)
+        //   ├─ item.matches = passes filters?        <- filterTable()
+        //   └─ shown = matches && within renderLimit  <- renderRows()
+        const RENDER_BATCH = {{ render_batch }};
+        // Start loading the next batch this far before the sentinel is visible.
+        const LOAD_AHEAD_MARGIN = '800px 0px';
+        let renderLimit = RENDER_BATCH;
+        let matchCount = 0;
+        let loadMoreObserver = null;
+        const storageKey = 'hn-report-filters-v2';
+
         document.addEventListener('DOMContentLoaded', function() {
             const rows = document.querySelectorAll('.data-row');
-            allRows = Array.from(rows);
-            totalCount = allRows.length;
+            rowIndex = Array.from(rows).map((row) => {
+                const cells = row.cells;
+                const detailRow = document.getElementById(row.id + '-detail');
+                const company = cells[COL.company].textContent.trim().toLowerCase();
+                const stage = cells[COL.stage].textContent.trim();
+                const role = cells[COL.role].textContent.trim().toLowerCase();
+                const location = cells[COL.location].textContent.trim().toLowerCase();
+                const remote = cells[COL.remote].dataset.remote || '';
+                const remoteText = cells[COL.remote].textContent.trim().toLowerCase();
+                const employment = cells[COL.type].textContent.trim();
+                const dateStr = cells[COL.posted].dataset.sort || cells[COL.posted].textContent.trim();
+                const fullText = detailRow ? detailRow.textContent.toLowerCase() : '';
+                return {
+                    row,
+                    detailRow,
+                    company,
+                    stage,
+                    role,
+                    location,
+                    remote,
+                    employment,
+                    dateStr,
+                    searchBlob: `${company} ${stage.toLowerCase()} ${role} ${location} ${remoteText} ${employment.toLowerCase()} ${fullText}`,
+                };
+            });
+            totalCount = rowIndex.length;
             updateVisibleSummary(totalCount);
+            setupLoadMore();
             restoreFilters();
 
             const tbody = document.getElementById('table-body');
@@ -148,202 +372,207 @@
                 tbody.addEventListener('click', function(event) {
                     const row = event.target.closest('.data-row');
                     if (!row) return;
-
-                    const target = event.target;
-                    if (target.closest('button, a, input, textarea, select, label')) return;
-                    if (target.closest('.cell-text')) return;
-
+                    if (event.target.closest('button, a, input, textarea, select, label')) return;
+                    const sel = window.getSelection();
+                    if (sel && sel.toString().length > 0) return;
                     toggleRow(row.id);
                 });
             }
         });
 
+        function scheduleFilter() {
+            clearTimeout(filterTimer);
+            filterTimer = setTimeout(filterTable, 100);
+        }
+
+        const QUICK_DATE_ALL = 'all';
+
+        // YYYY-MM-DD for N days before today (same format as <input type=date>).
+        function daysAgoIso(days) {
+            const d = new Date();
+            d.setDate(d.getDate() - days);
+            return d.toISOString().slice(0, 10);
+        }
+
+        function applyQuickDate(days) {
+            document.getElementById('date-from').value = days === null ? '' : daysAgoIso(days);
+            document.getElementById('date-to').value = '';
+            filterTable();
+        }
+
+        // Highlight the quick-date button that matches the current date inputs.
+        // Derived from the inputs (not the last click) so it stays correct after
+        // restoring saved filters, clearing, or hand-editing a date, which
+        // un-highlights all buttons, e.g. from=2026-10-28, to='' -> "Last 30d".
+        function syncQuickDateButtons(dateFrom, dateTo) {
+            document.querySelectorAll('[data-quick-days]').forEach((btn) => {
+                const key = btn.dataset.quickDays;
+                const active = dateTo === '' && (
+                    key === QUICK_DATE_ALL ? dateFrom === '' : dateFrom === daysAgoIso(Number(key))
+                );
+                btn.classList.toggle('is-active', active);
+                btn.setAttribute('aria-pressed', String(active));
+            });
+        }
+
         function clearFilters() {
             document.getElementById('search').value = '';
             document.getElementById('remote-filter').value = '';
+            document.getElementById('stage-filter').value = '';
+            document.getElementById('type-filter').value = '';
             document.getElementById('location-filter').value = '';
             document.getElementById('company-filter').value = '';
             document.getElementById('date-from').value = '';
             document.getElementById('date-to').value = '';
-            localStorage.removeItem(storageKey);
+            try { localStorage.removeItem(storageKey); } catch (e) {}
             filterTable();
         }
-        
+
         function filterTable() {
-            const search = document.getElementById('search').value.toLowerCase();
+            const search = document.getElementById('search').value.trim().toLowerCase();
+            const searchTerms = search ? search.split(/\s+/).filter(Boolean) : [];
             const remoteFilter = document.getElementById('remote-filter').value;
-            const locationFilter = document.getElementById('location-filter').value.toLowerCase();
-            const locationTerms = locationFilter.split('||').map(t => t.trim()).filter(Boolean);
-            const companyFilter = document.getElementById('company-filter').value.toLowerCase();
+            const stageFilter = document.getElementById('stage-filter').value;
+            const typeFilter = document.getElementById('type-filter').value;
+            const locationFilter = document.getElementById('location-filter').value.trim().toLowerCase();
+            const locationTerms = locationFilter ? locationFilter.split('||').map(t => t.trim()).filter(Boolean) : [];
+            const companyFilter = document.getElementById('company-filter').value.trim().toLowerCase();
             const dateFrom = document.getElementById('date-from').value;
             const dateTo = document.getElementById('date-to').value;
-            
-            let visibleCount = 0;
-            
-            allRows.forEach((row) => {
-                const cells = row.querySelectorAll('td');
-                const company = cells[0].textContent.toLowerCase();
-                const role = cells[2].textContent.toLowerCase();
-                const location = cells[3].textContent.toLowerCase();
-                const remote = cells[4].textContent.trim();
-                const dateText = cells[8].textContent.trim();
-                const detailRow = document.getElementById(row.id + '-detail');
-                const isExpanded = row.dataset.expanded === 'true';
 
-                const dateValue = Date.parse(dateText);
-                const fromValue = dateFrom ? Date.parse(dateFrom) : null;
-                const toValue = dateTo ? Date.parse(dateTo) : null;
-                
-                // Check filters
-                const matchesSearch = !search || 
-                    company.includes(search) || 
-                    role.includes(search) || 
-                    location.includes(search);
-                const matchesRemote = !remoteFilter || remote === remoteFilter;
-                const matchesLocation = !locationFilter || locationTerms.some(term => location.includes(term));
-                const matchesCompany = !companyFilter || company.includes(companyFilter);
-                const matchesFrom = !fromValue || (!isNaN(dateValue) && dateValue >= fromValue);
-                // Add one day to toValue to make the filter inclusive for users in different TZs
-                const adjustedTo = toValue !== null ? toValue + 24 * 60 * 60 * 1000 : null;
-                const matchesTo = adjustedTo === null || (!isNaN(dateValue) && dateValue < adjustedTo);
-                
-                if (matchesSearch && matchesRemote && matchesLocation && matchesCompany && matchesFrom && matchesTo) {
-                    row.style.display = '';
-                    if (detailRow) detailRow.style.display = isExpanded ? '' : 'none';
-                    visibleCount++;
-                } else {
-                    row.style.display = 'none';
-                    if (detailRow) detailRow.style.display = 'none';
-                }
-            });
-            
+            let visibleCount = 0;
+
+            // Only decide which rows match here; renderRows() decides which are shown.
+            for (let i = 0; i < rowIndex.length; i++) {
+                const item = rowIndex[i];
+                let visible = true;
+
+                if (remoteFilter && item.remote !== remoteFilter) visible = false;
+                if (visible && stageFilter && item.stage !== stageFilter) visible = false;
+                if (visible && typeFilter && item.employment !== typeFilter) visible = false;
+                if (visible && companyFilter && !item.company.includes(companyFilter)) visible = false;
+                if (visible && locationTerms.length > 0 && !locationTerms.some(t => item.location.includes(t))) visible = false;
+                if (visible && dateFrom && (!item.dateStr || item.dateStr < dateFrom)) visible = false;
+                if (visible && dateTo && (!item.dateStr || item.dateStr > dateTo)) visible = false;
+                if (visible && searchTerms.length > 0 && !searchTerms.every(t => item.searchBlob.includes(t))) visible = false;
+
+                item.matches = visible;
+                if (visible) visibleCount++;
+            }
+
+            matchCount = visibleCount;
+            resetRendering();
             updateVisibleSummary(visibleCount);
+            syncQuickDateButtons(dateFrom, dateTo);
             document.getElementById('no-results').style.display = visibleCount === 0 ? 'block' : 'none';
             persistFilters();
         }
-        
+
+        // New result set (filter or sort changed): back to the first batch, top of list.
+        function resetRendering() {
+            renderLimit = RENDER_BATCH;
+            document.querySelector('.table-scroll').scrollTop = 0;
+            renderRows();
+        }
+
+        // Show the first `renderLimit` matching rows in current order; hide everything else.
+        function renderRows() {
+            let shown = 0;
+            for (let i = 0; i < rowIndex.length; i++) {
+                const item = rowIndex[i];
+                const show = item.matches && shown < renderLimit;
+                if (show) shown++;
+                const rowDisplay = show ? '' : 'none';
+                if (item.row.style.display !== rowDisplay) item.row.style.display = rowDisplay;
+                if (item.detailRow) {
+                    const detailDisplay = show && item.row.dataset.expanded === 'true' ? 'table-row' : 'none';
+                    if (item.detailRow.style.display !== detailDisplay) item.detailRow.style.display = detailDisplay;
+                }
+            }
+
+            const loadMore = document.getElementById('load-more');
+            const remaining = matchCount - shown;
+            loadMore.style.display = remaining > 0 ? 'block' : 'none';
+            loadMore.textContent = `Showing ${shown} of ${matchCount} \u00b7 scroll for more`;
+
+            // Re-observing forces a fresh intersection check, so if the new batch
+            // still doesn't push the sentinel out of range we immediately load another.
+            if (loadMoreObserver && remaining > 0) {
+                loadMoreObserver.unobserve(loadMore);
+                loadMoreObserver.observe(loadMore);
+            }
+        }
+
+        function setupLoadMore() {
+            const loadMore = document.getElementById('load-more');
+            loadMoreObserver = new IntersectionObserver((entries) => {
+                if (!entries.some(e => e.isIntersecting)) return;
+                if (renderLimit >= matchCount) return;
+                renderLimit += RENDER_BATCH;
+                renderRows();
+            }, { root: document.querySelector('.table-scroll'), rootMargin: LOAD_AHEAD_MARGIN });
+            loadMoreObserver.observe(loadMore);
+        }
+
         function sortTable(column) {
             const tbody = document.getElementById('table-body');
-            const rows = Array.from(tbody.querySelectorAll('.data-row'));
             const headers = document.querySelectorAll('th');
-            
-            // Reset header classes
-            headers.forEach(h => {
-                h.classList.remove('sort-asc', 'sort-desc');
-            });
-            
-            // Determine sort direction
+
+            headers.forEach(h => h.classList.remove('sort-asc', 'sort-desc'));
+
             if (currentSort.column === column) {
                 currentSort.direction = currentSort.direction === 'asc' ? 'desc' : 'asc';
             } else {
                 currentSort.column = column;
-                currentSort.direction = 'asc';
+                currentSort.direction = DESC_FIRST_COLS.includes(column) ? 'desc' : 'asc';
             }
-            
-            // Update header
+
             headers[column].classList.add(currentSort.direction === 'asc' ? 'sort-asc' : 'sort-desc');
-            
-            // Sort rows
-            rows.sort((a, b) => {
-                const aVal = getSortValue(a, column);
-                const bVal = getSortValue(b, column);
 
+            const dir = currentSort.direction === 'asc' ? 1 : -1;
+            rowIndex.sort((a, b) => {
+                const aVal = getSortValue(a.row, column);
+                const bVal = getSortValue(b.row, column);
                 if (typeof aVal === 'number' && typeof bVal === 'number') {
-                    return currentSort.direction === 'asc' ? aVal - bVal : bVal - aVal;
+                    return (aVal - bVal) * dir;
                 }
+                return String(aVal).localeCompare(String(bVal), undefined, { numeric: true, sensitivity: 'base' }) * dir;
+            });
 
-                const comparison = String(aVal).localeCompare(String(bVal), undefined, { numeric: true, sensitivity: 'base' });
-                return currentSort.direction === 'asc' ? comparison : -comparison;
-            });
-            
-            // Reorder rows in DOM (including detail rows)
-            rows.forEach((row) => {
-                const detailRow = document.getElementById(row.id + '-detail');
-                tbody.appendChild(row);
-                if (detailRow) tbody.appendChild(detailRow);
-            });
-            
-            // Update allRows array
-            allRows = rows;
+            const frag = document.createDocumentFragment();
+            for (let i = 0; i < rowIndex.length; i++) {
+                frag.appendChild(rowIndex[i].row);
+                if (rowIndex[i].detailRow) frag.appendChild(rowIndex[i].detailRow);
+            }
+            tbody.appendChild(frag);
+            resetRendering();
         }
-        
+
+        function getSortValue(row, column) {
+            const cell = row.cells[column];
+            if (column === COL.comp) {
+                return Number(cell.dataset.sort || 0);
+            }
+            if (column === COL.posted || column === COL.added) {
+                return cell.dataset.sort || cell.textContent.trim();
+            }
+            return cell.textContent.trim().toLowerCase();
+        }
+
         function toggleRow(rowId) {
             const row = document.getElementById(rowId);
             const detailRow = document.getElementById(rowId + '-detail');
             if (!row || !detailRow) return;
 
-            const content = detailRow.querySelector('.detail-content');
             const isExpanded = row.dataset.expanded === 'true';
-
-            if (!content) {
-                // Fallback without animation if content container is missing
-                const nextExpanded = !isExpanded;
-                row.dataset.expanded = nextExpanded ? 'true' : 'false';
-                detailRow.style.display = nextExpanded ? '' : 'none';
-                return;
-            }
-
-            if (!isExpanded) {
-                // Expand
-                detailRow.style.display = 'table-row';
-                content.style.maxHeight = '0px';
-                content.style.opacity = '0';
-                requestAnimationFrame(() => {
-                    const fullHeight = content.scrollHeight;
-                    content.style.maxHeight = fullHeight + 'px';
-                    content.style.opacity = '1';
-                });
-
-                const onExpandEnd = (event) => {
-                    if (event.propertyName === 'max-height') {
-                        content.style.maxHeight = 'none';
-                        content.removeEventListener('transitionend', onExpandEnd);
-                    }
-                };
-                content.addEventListener('transitionend', onExpandEnd);
-                row.dataset.expanded = 'true';
-            } else {
-                // Collapse
-                const currentHeight = content.scrollHeight;
-                content.style.maxHeight = currentHeight + 'px';
-                requestAnimationFrame(() => {
-                    content.style.maxHeight = '0px';
-                    content.style.opacity = '0';
-                });
-
-                const onCollapseEnd = (event) => {
-                    if (event.propertyName === 'max-height') {
-                        detailRow.style.display = 'none';
-                        content.removeEventListener('transitionend', onCollapseEnd);
-                    }
-                };
-                content.addEventListener('transitionend', onCollapseEnd);
-                row.dataset.expanded = 'false';
-            }
+            row.dataset.expanded = isExpanded ? 'false' : 'true';
+            detailRow.style.display = isExpanded ? 'none' : 'table-row';
         }
 
-        function getSortValue(row, column) {
-            const cellText = row.querySelectorAll('td')[column].textContent.trim();
-
-            // Date column (ISO-like): sort by timestamp
-            if (column === 8) {
-                const ts = Date.parse(cellText);
-                if (!isNaN(ts)) return ts;
-            }
-
-            // Numeric fallback (e.g., compensation)
-            const num = parseFloat(cellText.replace(/[^0-9.-]/g, ''));
-            if (!isNaN(num)) return num;
-
-            // Default to lowercase string for stable comparisons
-            return cellText.toLowerCase();
-        }
-        
         function updateVisibleSummary(count) {
             const summary = document.getElementById('visible-summary');
             if (summary) {
-                summary.textContent = `${count} / ${totalCount} visible`;
-                summary.classList.remove('hidden');
+                summary.textContent = `${count} / ${totalCount} matching`;
             }
         }
 
@@ -351,32 +580,27 @@
             const data = {
                 search: document.getElementById('search').value,
                 remote: document.getElementById('remote-filter').value,
+                stage: document.getElementById('stage-filter').value,
+                type: document.getElementById('type-filter').value,
                 location: document.getElementById('location-filter').value,
                 company: document.getElementById('company-filter').value,
                 dateFrom: document.getElementById('date-from').value,
                 dateTo: document.getElementById('date-to').value,
             };
-            try {
-                localStorage.setItem(storageKey, JSON.stringify(data));
-            } catch (e) {
-                console.warn('Could not persist filters', e);
-            }
+            try { localStorage.setItem(storageKey, JSON.stringify(data)); } catch (e) {}
         }
 
         function restoreFilters() {
             let data = null;
-            try {
-                data = JSON.parse(localStorage.getItem(storageKey));
-            } catch (e) {
-                console.warn('Could not restore filters', e);
-            }
+            try { data = JSON.parse(localStorage.getItem(storageKey)); } catch (e) {}
             if (!data) {
                 filterTable();
                 return;
             }
-
             document.getElementById('search').value = data.search || '';
             document.getElementById('remote-filter').value = data.remote || '';
+            document.getElementById('stage-filter').value = data.stage || '';
+            document.getElementById('type-filter').value = data.type || '';
             document.getElementById('location-filter').value = data.location || '';
             document.getElementById('company-filter').value = data.company || '';
             document.getElementById('date-from').value = data.dateFrom || '';
